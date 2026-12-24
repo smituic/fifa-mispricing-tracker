@@ -23,6 +23,12 @@ def normalize_team_name(name: str) -> str:
         return name
     return TEAM_NAME_MAP.get(name, name)
 
+def strip_reg_time_prefix(raw_team):
+    if raw_team and raw_team.startswith("Reg Time: "):
+        raw_team = raw_team[len("Reg Time: "):]
+    return raw_team
+
+
 def clamp_score(value: float | int | None) -> float:
     if value is None:
         return 0.0
@@ -171,8 +177,7 @@ async def build_match_analysis(
                 # extra time and penalties. The tradeable market is still the
                 # 90-minute result, which is exactly what the Odds API's 3-way
                 # h2h prices — so strip the prefix and compare directly.
-                if raw_team and raw_team.startswith("Reg Time: "):
-                    raw_team = raw_team[len("Reg Time: "):]
+                raw_team = strip_reg_time_prefix(raw_team)
                 normalized_team = normalize_team_name(raw_team)
                 if normalized_team == "Tie":
                     normalized_team = "Draw"

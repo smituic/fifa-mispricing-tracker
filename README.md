@@ -1,5 +1,7 @@
 # Kalshi Mispricing Tracker — Backend
 
+![Tests](https://github.com/smituic/fifa-mispricing-tracker/actions/workflows/ci.yml/badge.svg)
+
 Real-time pricing analysis backend that surfaces mispriced outcomes in Kalshi's FIFA markets by comparing them against sportsbook-implied fair probabilities.
 
 **Live demo:** [mispricing.smitp.dev](https://mispricing.smitp.dev)

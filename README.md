@@ -2,7 +2,7 @@
 
 ![Tests](https://github.com/smituic/fifa-mispricing-tracker/actions/workflows/ci.yml/badge.svg)
 
-Real-time pricing analysis backend that surfaces mispriced outcomes in Kalshi's FIFA markets by comparing them against sportsbook-implied fair probabilities.
+Real-time pricing analysis backend that surfaces mispriced outcomes in Kalshi's sports markets (FIFA, MLB, NFL, NBA, NHL) by comparing them against sportsbook-implied fair probabilities.
 
 **Live demo:** [mispricing.smitp.dev](https://mispricing.smitp.dev)
 
@@ -14,17 +14,29 @@ Real-time pricing analysis backend that surfaces mispriced outcomes in Kalshi's 
 
 ## What it does
 
-Kalshi lists binary prediction contracts on FIFA match outcomes. Major sportsbooks publish odds on the same outcomes. When the two disagree after accounting for bookmaker vig, there's an edge worth surfacing.
+Kalshi lists binary prediction contracts on game outcomes. Major sportsbooks publish odds on the same outcomes. When the two disagree after accounting for bookmaker vig, there's an edge worth surfacing.
 
 This backend:
 
-- Polls Kalshi and [The Odds API](https://the-odds-api.com/) on an interval
+- Polls Kalshi and [The Odds API](https://the-odds-api.com/) every 2 hours for in-season sports
 - Devigs sportsbook odds into fair probabilities and averages across books
 - Fuzzy-matches Kalshi markets to sportsbook events (team-name normalization)
 - Computes expected value (EV) per outcome vs. Kalshi's mid-price
 - Scores confidence and liquidity on a 0–10 scale with human-readable labels
 - Persists snapshots to SQLite so the frontend can plot EV movement over time
 - Exposes a JSON API consumed by the Next.js frontend
+
+## Supported sports
+
+| Sport | Market type | Status (December 2026) |
+|---|---|---|
+| NFL | 2-way (moneyline) | Live |
+| NBA | 2-way (moneyline) | Live |
+| NHL | 2-way (moneyline) | Live |
+| MLB | 2-way (moneyline) | Archive (served from stored snapshots) |
+| FIFA World Cup | 3-way (home / draw / away) | Archive (served from stored snapshots) |
+
+Sport settings live in `SPORTS_CONFIG` in [`app/core/config.py`](./app/core/config.py).
 
 ## Architecture
 
@@ -72,7 +84,7 @@ p_implied(i)  = 1 / decimal_odds(i)
 p_fair(i)     = p_implied(i) / Σ_j p_implied(j)
 ```
 
-Each book's three-way market (home / draw / away) is normalized independently.
+Each book's market is normalized independently: three-way (home / draw / away) for FIFA, two-way (home / away) for the other sports.
 
 ### Multi-book consensus
 
@@ -121,16 +133,16 @@ The score is mapped to a label for the UI: `Very Thin` / `Thin` / `Tradable` / `
 
 ### Confidence score
 
-A 0–10 score reflecting trust in the fair probability estimate, driven primarily by book count and cross-book agreement (lower variance across books → higher confidence). Mapped to `Very Low` / `Low` / `Moderate` / `High` / `Very High` for the UI.
+A 0–10 score reflecting trust in the fair probability estimate, driven by the number of books quoting the game (70%) and how tight Kalshi's bid-ask spread is (30%). Mapped to `Very Low` / `Low` / `Moderate` / `High` / `Very High` for the UI.
 
 ### Opportunity ranking
 
-Opportunities aren't ranked by raw EV alone — a huge edge on an illiquid, single-book market is less actionable than a moderate edge on a deep, well-covered market. The ranking score blends all three:
+Opportunities aren't ranked by raw EV alone — a huge edge on an illiquid, single-book market is less actionable than a moderate edge on a deep, well-covered market. The top-signals ranking blends all three:
 
 ```
-rank_score = EV            · w_ev
-           + confidence/10  · 0.3
-           + liquidity/10   · 0.1
+rank_score = |EV|       · 0.6
+           + confidence · 0.3
+           + liquidity  · 0.1
 ```
 
 This surfaces opportunities that are *both* mispriced *and* tradable with reasonable certainty.
@@ -142,18 +154,21 @@ Base URL in production: `https://api.smitp.dev`
 | Endpoint | Description |
 |---|---|
 | `GET /health` | Liveness probe |
-| `GET /kalshi/fifa/matches` | All current FIFA matches with top EV per match |
-| `GET /kalshi/fifa/opportunities` | Ranked list of best current edges |
-| `GET /kalshi/fifa/ev-movers?hours=6` | Biggest EV changes over a window |
-| `GET /kalshi/fifa/match/{match_id}` | Full analysis for a single match |
-| `GET /kalshi/fifa/match/{match_id}/history?hours=6` | Historical EV and probability snapshots |
+| `GET /kalshi/{sport}/matches` | Matches with the top EV per match |
+| `GET /kalshi/{sport}/opportunities` | Ranked list of the best edges |
+| `GET /kalshi/{sport}/top-signals` | Signals ranked by EV, confidence and liquidity |
+| `GET /kalshi/{sport}/ev-movers?hours=6` | Biggest EV changes over a window |
+| `GET /kalshi/{sport}/match/{match_id}` | Full analysis for a single match |
+| `GET /kalshi/{sport}/match/{match_id}/history?hours=6` | Historical EV and probability snapshots |
+
+`{sport}` is one of `fifa`, `mlb`, `nfl`, `nba`, `nhl`.
 
 Interactive docs at `{BASE_URL}/docs` (Swagger UI, auto-generated by FastAPI).
 
 ## Tech stack
 
 - **Framework:** FastAPI 0.129 with async startup for the snapshot loop
-- **Runtime:** Python 3.12, uvicorn with uvloop + httptools
+- **Runtime:** Python 3.12, uvicorn
 - **Data:** SQLite (`sqlite3` stdlib) for snapshot history; lightweight and adequate for this workload
 - **HTTP clients:** `httpx` (async) and `requests`
 - **Config:** `pydantic-settings` reading from `.env`
@@ -249,7 +264,7 @@ fifa-mispricing-tracker/
 │   │   └── dependencies.py              # Shared FastAPI dependencies
 │   ├── api/
 │   │   └── routes/
-│   │       └── kalshi.py                # /kalshi/fifa/* endpoints
+│   │       └── kalshi.py                # /kalshi/{sport}/* endpoints
 │   └── services/
 │       ├── kalshi_client.py             # Kalshi API wrapper
 │       ├── odds_client.py               # Odds API wrapper (15-min cache)

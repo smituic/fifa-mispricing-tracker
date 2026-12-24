@@ -191,6 +191,26 @@ See [`.env.example`](./.env.example). Required:
 - `ODDS_API_KEY` — Odds API key
 - `DEV_MODE` — must be `false` in production (defaults to `false`)
 
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+No API key or network access is needed.
+
+| File | What it tests |
+|---|---|
+| `tests/test_sportsbook_fair_model.py` | Vig removal and multi-book consensus |
+| `tests/test_mispricing.py` | Spread and signal classification |
+| `tests/test_match_analysis_helpers.py` | Score clamping, labels, team names, the "Reg Time: " prefix |
+| `tests/test_team_name_maps.py` | Team name maps and Kalshi ticker parsing |
+| `tests/test_odds_matching.py` | Matching Kalshi teams to sportsbook events |
+| `tests/test_archive_helpers.py` | Archive-mode signal and spread calculations |
+| `tests/test_snapshot_db.py` | Snapshot storage and history queries, on a temporary SQLite file |
+| `tests/test_api_smoke.py` | `/` and `/health` respond |
+
 ## Production deployment
 
 The backend runs on an Oracle Cloud Always Free VM (Ubuntu 24.04, Ashburn) with two systemd services:

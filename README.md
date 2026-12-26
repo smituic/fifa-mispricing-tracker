@@ -28,12 +28,12 @@ This backend:
 
 ## Supported sports
 
-| Sport | Market type | Status (December 2026) |
-|---|---|---|
-| NFL | 2-way (moneyline) | Live |
-| NBA | 2-way (moneyline) | Live |
-| NHL | 2-way (moneyline) | Live |
-| MLB | 2-way (moneyline) | Archive (served from stored snapshots) |
+| Sport          | Market type                | Status (December 2026)                 |
+| -------------- | -------------------------- | -------------------------------------- |
+| NFL            | 2-way (moneyline)          | Live                                   |
+| NBA            | 2-way (moneyline)          | Live                                   |
+| NHL            | 2-way (moneyline)          | Live                                   |
+| MLB            | 2-way (moneyline)          | Archive (served from stored snapshots) |
 | FIFA World Cup | 3-way (home / draw / away) | Archive (served from stored snapshots) |
 
 Sport settings live in `SPORTS_CONFIG` in [`app/core/config.py`](./app/core/config.py).
@@ -145,21 +145,21 @@ rank_score = |EV|       · 0.6
            + liquidity  · 0.1
 ```
 
-This surfaces opportunities that are *both* mispriced *and* tradable with reasonable certainty.
+This surfaces opportunities that are _both_ mispriced _and_ tradable with reasonable certainty.
 
 ## API
 
 Base URL in production: `https://api.smitp.dev`
 
-| Endpoint | Description |
-|---|---|
-| `GET /health` | Liveness probe |
-| `GET /kalshi/{sport}/matches` | Matches with the top EV per match |
-| `GET /kalshi/{sport}/opportunities` | Ranked list of the best edges |
-| `GET /kalshi/{sport}/top-signals` | Signals ranked by EV, confidence and liquidity |
-| `GET /kalshi/{sport}/ev-movers?hours=6` | Biggest EV changes over a window |
-| `GET /kalshi/{sport}/match/{match_id}` | Full analysis for a single match |
-| `GET /kalshi/{sport}/match/{match_id}/history?hours=6` | Historical EV and probability snapshots |
+| Endpoint                                               | Description                                    |
+| ------------------------------------------------------ | ---------------------------------------------- |
+| `GET /health`                                          | Liveness probe                                 |
+| `GET /kalshi/{sport}/matches`                          | Matches with the top EV per match              |
+| `GET /kalshi/{sport}/opportunities`                    | Ranked list of the best edges                  |
+| `GET /kalshi/{sport}/top-signals`                      | Signals ranked by EV, confidence and liquidity |
+| `GET /kalshi/{sport}/ev-movers?hours=6`                | Biggest EV changes over a window               |
+| `GET /kalshi/{sport}/match/{match_id}`                 | Full analysis for a single match               |
+| `GET /kalshi/{sport}/match/{match_id}/history?hours=6` | Historical EV and probability snapshots        |
 
 `{sport}` is one of `fifa`, `mlb`, `nfl`, `nba`, `nhl`.
 
@@ -208,6 +208,30 @@ See [`.env.example`](./.env.example). Required:
 - `ODDS_API_KEY` — Odds API key
 - `DEV_MODE` — must be `false` in production (defaults to `false`)
 
+## Running with Docker
+
+Needs Docker with Compose, and a `.env` file (copy `.env.example` and set `ODDS_API_KEY`).
+
+```bash
+docker compose up -d --build
+curl http://127.0.0.1:8000/health
+docker compose logs -f api
+docker compose down
+```
+
+The API is published on `127.0.0.1:8000` only. The SQLite database is kept in a named volume, so it survives `down` and `up`. **`docker compose down -v` deletes the volume and all stored history.**
+
+Each start runs a snapshot cycle, which uses Odds API credits.
+
+### Deploying an update with Docker
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+A new volume starts empty, so copy an existing database into it before the first production start.
+
 ## Testing
 
 ```bash
@@ -217,16 +241,16 @@ pytest
 
 No API key or network access is needed.
 
-| File | What it tests |
-|---|---|
-| `tests/test_sportsbook_fair_model.py` | Vig removal and multi-book consensus |
-| `tests/test_mispricing.py` | Spread and signal classification |
-| `tests/test_match_analysis_helpers.py` | Score clamping, labels, team names, the "Reg Time: " prefix |
-| `tests/test_team_name_maps.py` | Team name maps and Kalshi ticker parsing |
-| `tests/test_odds_matching.py` | Matching Kalshi teams to sportsbook events |
-| `tests/test_archive_helpers.py` | Archive-mode signal and spread calculations |
-| `tests/test_snapshot_db.py` | Snapshot storage and history queries, on a temporary SQLite file |
-| `tests/test_api_smoke.py` | `/` and `/health` respond |
+| File                                   | What it tests                                                    |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `tests/test_sportsbook_fair_model.py`  | Vig removal and multi-book consensus                             |
+| `tests/test_mispricing.py`             | Spread and signal classification                                 |
+| `tests/test_match_analysis_helpers.py` | Score clamping, labels, team names, the "Reg Time: " prefix      |
+| `tests/test_team_name_maps.py`         | Team name maps and Kalshi ticker parsing                         |
+| `tests/test_odds_matching.py`          | Matching Kalshi teams to sportsbook events                       |
+| `tests/test_archive_helpers.py`        | Archive-mode signal and spread calculations                      |
+| `tests/test_snapshot_db.py`            | Snapshot storage and history queries, on a temporary SQLite file |
+| `tests/test_api_smoke.py`              | `/` and `/health` respond                                        |
 
 ## Production deployment
 

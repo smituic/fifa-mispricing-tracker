@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import asyncio
 from datetime import datetime, timedelta
@@ -7,7 +8,7 @@ from app.services.match_analysis_service import build_match_analysis
 from app.services.kalshi_client import KalshiClient
 from app.services.odds_client import OddsClient
 
-DB_PATH = "fifa_tracker.db"
+DB_PATH = os.getenv("DB_PATH", "fifa_tracker.db")
 
 
 def init_db():

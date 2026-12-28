@@ -3,7 +3,20 @@
 ## What is backed up
 
 - The SQLite database `/data/fifa_tracker.db` in the `tracker-data` Docker volume.
-- Not backed up: `.env`, `/etc/fifa-backup.env` and the Cloudflare Tunnel credentials. Keep copies of these somewhere safe, such as a password manager.
+- The nightly backup does not include secrets or tunnel settings. These are saved separately, see below.
+
+## Secrets saved outside the VM
+
+Saved by hand as secure notes in my password manager, and checked against the originals on 2026-12-28. Update a note whenever its file changes.
+
+| Note name | File on the VM |
+| --- | --- |
+| `tracker .env` | `~/fifa-mispricing-tracker/.env` |
+| `tracker fifa-backup.env` | `/etc/fifa-backup.env` |
+| `tracker tunnel config.yml` | `/etc/cloudflared/config.yml` |
+| `tracker tunnel credentials` (name ends with a short ID) | the `credentials-file` path named in `config.yml` |
+
+Not saved: the Cloudflare account certificate `cert.pem`. It is not needed to run the existing tunnel. If it is needed to manage tunnels, `cloudflared tunnel login` creates a new one.
 
 ## How it works
 
@@ -80,4 +93,4 @@ The total was done by hand (console download, `scp`, script). It does not includ
 
 ### If the VM is gone
 
-Also not tested. On a new VM: install Docker, clone the repo, restore `.env`, then run `sudo docker compose build` and `sudo docker compose create`. This creates the volume without starting the app. Then follow steps 1, 5 and 6. After that, set up the tunnel, `/etc/fifa-backup.env` and the files in `deploy/`.
+Also not tested. On a new VM: install Docker, clone the repo, recreate `.env` from its secure note, then run `sudo docker compose build` and `sudo docker compose create`. This creates the volume without starting the app. Then follow steps 1, 5 and 6. After that, recreate `/etc/fifa-backup.env` (mode 600) and the two tunnel files from their notes, install `cloudflared` as a service using `/etc/cloudflared/config.yml`, and install the files in `deploy/`.

@@ -21,3 +21,4 @@ def test_failed_request_does_not_log_api_key(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "secret-key-123" not in output
     assert "HTTP 401" in output
+    assert client.failed

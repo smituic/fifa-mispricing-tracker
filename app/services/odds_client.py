@@ -176,8 +176,12 @@ class OddsClient:
             self._cache_timestamp = now
             return data
 
+        # httpx error messages include the full URL, which carries the apiKey
+        except httpx.HTTPStatusError as e:
+            print(f"❌ Odds API FAILED ({self.sport_key}): HTTP {e.response.status_code}")
+            return []
         except Exception as e:
-            print(f"❌ Odds API FAILED ({self.sport_key}):", e)
+            print(f"❌ Odds API FAILED ({self.sport_key}): {type(e).__name__}")
             return []
 
     def match_event(self, events: list, home_team: str, away_team: str):

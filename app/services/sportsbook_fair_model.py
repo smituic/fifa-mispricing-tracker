@@ -75,7 +75,7 @@ class SportsbookConsensusModel:
                 implied_probs[o["name"]] = implied
                 total_implied += implied
 
-            if total_implied == 0:
+            if len(implied_probs) != expected_count:
                 continue
 
             # Remove vig (normalize so implied probabilities sum to 1)

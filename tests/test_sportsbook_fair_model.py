@@ -72,19 +72,15 @@ def test_book_with_wrong_outcome_count_is_skipped(sample_event):
 
 
 @pytest.mark.parametrize("bad_price", ["abc", None, 0, -2.0])
-def test_bad_price_outcome_is_left_out(bad_price):
-    """An unusable price does not crash the model or produce a probability."""
+def test_bad_price_skips_the_whole_book(bad_price):
+    """One unusable price drops that book instead of rescaling the rest."""
     event = {"bookmakers": [{"markets": [{"key": "h2h", "outcomes": [
         {"name": "France", "price": 2.0},
         {"name": "Draw", "price": bad_price},
         {"name": "Senegal", "price": 4.0},
     ]}]}]}
 
-    result = model.compute_fair_probabilities(event)
-
-    # Only check which outcomes come back. The model currently rescales the two
-    # survivors to sum to 1, which looks like a bug, so it is not locked in here.
-    assert set(result) == {"France", "Senegal"}
+    assert model.compute_fair_probabilities(event) is None
 
 
 @pytest.mark.parametrize("event", [None, {}, {"bookmakers": []}])

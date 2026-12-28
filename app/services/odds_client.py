@@ -116,6 +116,15 @@ def normalize_team_name(name: str) -> str:
     return TEAM_NAME_MAP.get(name, name)
 
 
+def _error_code(response: httpx.Response) -> str | None:
+    """Return the Odds API error_code, or None if the body has none."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("error_code") if isinstance(body, dict) else None
+
+
 class OddsClient:
     """
     Wrapper around The Odds API h2h odds for a single sport.
@@ -145,10 +154,22 @@ class OddsClient:
         self._cache_timestamp = 0
         self._cache_ttl = 900
 
-        # fetch_events returns [] on errors, so this is how callers tell
+        # fetch_events returns [] on errors, so this is how callers tell.
+        # Both flags describe the latest fetch_events call only.
         self.failed = False
+        self.used_spare_key = False
+
+    def _can_use_spare_key(self, response: httpx.Response) -> bool:
+        """True only if this key is out of credits and the spare differs."""
+        spare_key = settings.ODDS_API_KEY
+        if not response.is_error or not spare_key or spare_key == self.api_key:
+            return False
+        return _error_code(response) == "OUT_OF_USAGE_CREDITS"
 
     async def fetch_events(self):
+        self.failed = False
+        self.used_spare_key = False
+
         print(f"➡️  Calling Odds API ({self.sport_key})...")
 
         now = time.time()
@@ -163,9 +184,19 @@ class OddsClient:
             "oddsFormat": "decimal",
         }
 
+        label = self.sport_key
+        retried = False
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
                 response = await client.get(self.base_url, params=params)
+
+                # self.api_key stays the same, so the next call tries it first
+                if self._can_use_spare_key(response):
+                    print(f"[{self.sport}] Odds API key out of credits, trying the spare key")
+                    label = f"{self.sport_key}, spare key"
+                    retried = True
+                    spare_params = {**params, "apiKey": settings.ODDS_API_KEY}
+                    response = await client.get(self.base_url, params=spare_params)
 
             print(f"✅ Odds API responded ({self.sport_key})")
             response.raise_for_status()
@@ -175,17 +206,22 @@ class OddsClient:
             for e in data:
                 print(f"   {e.get('home_team')} vs {e.get('away_team')}")
 
+            if retried:
+                self.used_spare_key = True
+                remaining = response.headers.get("x-requests-remaining")
+                print(f"[{self.sport}] Spare Odds API key used, credits remaining: {remaining}")
+
             self._cache_data = data
             self._cache_timestamp = now
             return data
 
         # httpx error messages include the full URL, which carries the apiKey
         except httpx.HTTPStatusError as e:
-            print(f"❌ Odds API FAILED ({self.sport_key}): HTTP {e.response.status_code}")
+            print(f"❌ Odds API FAILED ({label}): HTTP {e.response.status_code}")
             self.failed = True
             return []
         except Exception as e:
-            print(f"❌ Odds API FAILED ({self.sport_key}): {type(e).__name__}")
+            print(f"❌ Odds API FAILED ({label}): {type(e).__name__}")
             self.failed = True
             return []
 

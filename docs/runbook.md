@@ -43,7 +43,7 @@ sudo docker compose exec -T api python -c "import httpx; from app.core.config im
 
 | In `last_cycle` | Likely cause | What to do |
 | --- | --- | --- |
-| `api_errors` above 0 | Odds API call failed | Check credits. At 0, see "Out of credits" below. With credits left, check the key in `.env`, or wait one cycle |
+| `api_errors` above 0 | Odds API call failed. If the sport's key was out of credits, the spare key failed too, or there is no separate spare | Check credits. At 0, see "Out of credits" below. With credits left, check the key in `.env`, or wait one cycle |
 | `crashed` true | The cycle threw an error, for example from Kalshi | Read the `Snapshot cycle failed` log line. Wait one cycle |
 | `match_errors` above 0 | A match could not be processed | Run the command below. An unknown team code needs a code change |
 | `matches_without_rows` above 0 | Names do not match, as in the [`Reg Time:` incident](postmortems/2026-07-15-knockout-data-loss.md) | The `outcomes matched` log line shows both names. Fix in code |
@@ -56,7 +56,20 @@ cd ~/fifa-mispricing-tracker
 sudo docker compose logs -t --since 6h api | grep -E "parse failed|unknown code|Could not resolve|analysis error" | tail -20
 ```
 
-**Out of credits (changes things):** credits reset on the 1st of the month. The shared `ODDS_API_KEY` is used only for a sport that has no key of its own. It does not take over by itself. To move a sport to it, put `#` in front of that sport's `ODDS_API_KEY_<SPORT>` line in `.env`, then run `sudo docker compose up -d`. Undo this after the reset.
+**Out of credits:** credits reset on the 1st of the month. When a sport's own key runs out, the app retries once with the spare key, `ODDS_API_KEY`. If that works, the cycle is healthy and `last_cycle` shows `"used_spare_key":true`. Every call tries the sport's own key first, so it switches back by itself after the reset. There is nothing to undo in `.env`.
+
+All sports share the one spare key. Check its credits (free to check, prints only the usage headers):
+
+VM SSH
+
+```
+cd ~/fifa-mispricing-tracker
+sudo docker compose exec -T api python -c "import httpx; from app.core.config import settings; r = httpx.get('https://api.the-odds-api.com/v4/sports/', headers={'x-api-key': settings.ODDS_API_KEY}, timeout=10); print({k: v for k, v in r.headers.items() if k.startswith('x-requests')})"
+```
+
+`{}` means the response had no usage headers, for example because the key was rejected.
+
+If the spare is empty too **(changes things):** wait for the reset, or put a key that has credits in `.env` and run `sudo docker compose up -d`.
 
 **Fix (changes things):** for a code fix, merge a PR with a test, then deploy.
 
@@ -170,6 +183,7 @@ sudo docker compose ps
 - A sport with zero events counts as healthy.
 - Nothing alerts when the public address is down.
 - Website visits also spend Odds API credits, so they can run out early.
-- A sport that runs out of Odds API credits does not switch to the shared key by itself.
+- Using the spare Odds API key sends no alert. It shows only in `/status` and the log.
+- `/status` covers snapshot cycles only, so it does not show when website visits use the spare key. The log does.
 - Failed backup uploads leave files on the server.
 - The live recovery and new-server steps in [restore.md](restore.md) are untested.

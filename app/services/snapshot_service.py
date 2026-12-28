@@ -232,6 +232,7 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
         sportsbook_events = await odds_client.fetch_events()
         if odds_client.failed:
             stats["api_errors"] += 1
+        stats["used_spare_key"] = odds_client.used_spare_key
 
         print(f"[{sport}] Total matches: {len(match_ids)}")
         stats["events_found"] = len(match_ids)

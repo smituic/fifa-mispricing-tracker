@@ -12,6 +12,8 @@ def new_stats() -> dict:
         "match_errors": 0,
         "matches_without_rows": 0,
         "crashed": False,
+        # Information only, is_healthy ignores it
+        "used_spare_key": False,
     }
 
 

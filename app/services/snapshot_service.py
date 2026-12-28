@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 from collections import defaultdict
 from app.core.config import settings, SPORTS_CONFIG, DEFAULT_SPORT
 from app.services.match_analysis_service import build_match_analysis, NO_ODDS_DETAIL
-from app.services.cycle_stats import new_stats, record_cycle
+from app.services.cycle_stats import new_stats, record_cycle, is_healthy
+from app.services.healthcheck import ping_healthcheck
 from app.services.kalshi_client import KalshiClient
 from app.services.odds_client import OddsClient
 
@@ -340,6 +341,8 @@ async def start_snapshot_loop():
             if cfg.get("status") == "live"
         ]
 
+        cycle_ok = True
+
         if not live_sports:
             print("No live sports configured — sleeping")
         else:
@@ -353,6 +356,11 @@ async def start_snapshot_loop():
                     stats["crashed"] = True
                 record_cycle(sport, stats)
                 print(f"[{sport}] Cycle stats: {stats}")
+                if not is_healthy(stats):
+                    cycle_ok = False
+
+        # Sent even with no live sports, because the loop itself is still alive
+        await ping_healthcheck(cycle_ok)
 
         await asyncio.sleep(7200)
 

@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Dev mode — must be False in production
     DEV_MODE: bool = False
 
+    # Secret Healthchecks.io URL, leave unset to disable pings
+    HEALTHCHECK_PING_URL: str | None = None
+
 
 settings = Settings()
 

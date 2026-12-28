@@ -58,3 +58,11 @@ def kalshi_match():
              "mid_price": 0.20, "confidence_score": 5.0, "liquidity_score": 4.0},
         ],
     }
+
+
+@pytest.fixture(autouse=True)
+def no_real_healthcheck_ping(monkeypatch):
+    """Blank the ping URL in every test, even if .env holds the real one."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "HEALTHCHECK_PING_URL", None)

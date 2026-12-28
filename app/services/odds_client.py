@@ -145,6 +145,9 @@ class OddsClient:
         self._cache_timestamp = 0
         self._cache_ttl = 900
 
+        # fetch_events returns [] on errors, so this is how callers tell
+        self.failed = False
+
     async def fetch_events(self):
         print(f"➡️  Calling Odds API ({self.sport_key})...")
 
@@ -179,9 +182,11 @@ class OddsClient:
         # httpx error messages include the full URL, which carries the apiKey
         except httpx.HTTPStatusError as e:
             print(f"❌ Odds API FAILED ({self.sport_key}): HTTP {e.response.status_code}")
+            self.failed = True
             return []
         except Exception as e:
             print(f"❌ Odds API FAILED ({self.sport_key}): {type(e).__name__}")
+            self.failed = True
             return []
 
     def match_event(self, events: list, home_team: str, away_team: str):

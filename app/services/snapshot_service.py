@@ -4,7 +4,8 @@ import asyncio
 from datetime import datetime, timedelta
 from collections import defaultdict
 from app.core.config import settings, SPORTS_CONFIG, DEFAULT_SPORT
-from app.services.match_analysis_service import build_match_analysis
+from app.services.match_analysis_service import build_match_analysis, NO_ODDS_DETAIL
+from app.services.cycle_stats import new_stats, record_cycle
 from app.services.kalshi_client import KalshiClient
 from app.services.odds_client import OddsClient
 
@@ -206,13 +207,14 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
     sport_config = SPORTS_CONFIG.get(sport)
     if sport_config is None:
         print(f"Unknown sport '{sport}' — skipping snapshot cycle")
-        return
+        return new_stats()
 
     series_ticker = sport_config["kalshi_series_ticker"]
 
     # One shared client for the entire cycle, not one per match
     client = KalshiClient(base_url=settings.KALSHI_BASE_URL)
     odds_client = OddsClient(sport=sport)
+    stats = new_stats()
 
     try:
         print(f"[{sport}] Fetching markets (series={series_ticker})...")
@@ -227,8 +229,11 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
 
         print(f"[{sport}] Fetching sportsbook events...")
         sportsbook_events = await odds_client.fetch_events()
+        if odds_client.failed:
+            stats["api_errors"] += 1
 
         print(f"[{sport}] Total matches: {len(match_ids)}")
+        stats["events_found"] = len(match_ids)
 
         # Pass shared clients into each task — no more per-match instantiation
         tasks = [
@@ -251,14 +256,15 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
         now = datetime.utcnow().isoformat()
 
         for analysis in results:
-            if (
-                not analysis
-                or isinstance(analysis, Exception)
-                or "kalshi" not in analysis
-                or "analysis" not in analysis
-            ):
-                if isinstance(analysis, Exception):
-                    print(f"[{sport}] Match analysis error: {analysis}")
+            if isinstance(analysis, Exception):
+                print(f"[{sport}] Match analysis error: {analysis}")
+                stats["match_errors"] += 1
+                continue
+
+            if "kalshi" not in analysis:
+                # Missing sportsbook odds is normal, any other skip is not
+                if analysis.get("detail") != NO_ODDS_DETAIL:
+                    stats["match_errors"] += 1
                 continue
 
             # Capture title/home/away for archive mode. Runs before the
@@ -276,6 +282,7 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
 
             kalshi_outcomes = analysis["kalshi"]["outcomes"]
             analysis_outcomes = analysis["analysis"]["outcomes"]
+            rows_before = len(rows_to_insert)
 
             for outcome in analysis_outcomes:
                 team = normalize_team_name(outcome["team"])
@@ -301,6 +308,10 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
                     "open_interest": kalshi_data.get("open_interest"),
                 })
 
+            has_odds = analysis["sportsbook"]["fair_probabilities"]
+            if has_odds and len(rows_to_insert) == rows_before:
+                stats["matches_without_rows"] += 1
+
        # One single async-safe bulk write for the whole cycle
         await save_snapshot_rows_async(rows_to_insert)
         await save_match_metadata_async(metadata_rows)
@@ -308,6 +319,8 @@ async def snapshot_all_matches(sport: str = DEFAULT_SPORT):
             f"[{sport}] Saved {len(rows_to_insert)} snapshot rows, "
             f"{len(metadata_rows)} metadata rows"
         )
+        stats["rows_saved"] = len(rows_to_insert)
+        return stats
 
     finally:
         await client.close()
@@ -333,9 +346,13 @@ async def start_snapshot_loop():
             print(f"Running snapshot cycle for sports: {live_sports}")
             for sport in live_sports:
                 try:
-                    await snapshot_all_matches(sport=sport)
+                    stats = await snapshot_all_matches(sport=sport)
                 except Exception as e:
                     print(f"[{sport}] Snapshot cycle failed: {e}")
+                    stats = new_stats()
+                    stats["crashed"] = True
+                record_cycle(sport, stats)
+                print(f"[{sport}] Cycle stats: {stats}")
 
         await asyncio.sleep(7200)
 

@@ -59,6 +59,10 @@ def liquidity_label(score: float) -> str:
     return "Deep"
 
 
+# Normal skip: the sportsbooks have not posted this game yet
+NO_ODDS_DETAIL = "No matching sportsbook event found"
+
+
 async def build_match_analysis(
     match_id: str,
     markets: list,
@@ -295,7 +299,7 @@ async def build_match_analysis(
         print(f"🔍 TRY MATCH ({sport}):", home_team, "vs", away_team)
         if not sportsbook_event:
             print(f"❌ FAILED MATCH ({sport}):", home_team, "vs", away_team)
-            return {"detail": "No matching sportsbook event found"}
+            return {"detail": NO_ODDS_DETAIL}
 
         # ── Fair probabilities (sport's market_type drives 2-way vs 3-way) ──
         market_type = SPORTS_CONFIG.get(sport, {}).get("market_type", "3way")

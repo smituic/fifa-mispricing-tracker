@@ -18,3 +18,14 @@ def new_stats() -> dict:
 def record_cycle(sport: str, stats: dict) -> None:
     finished_at = datetime.now(timezone.utc).isoformat()
     latest_cycles[sport] = {**stats, "finished_at": finished_at}
+
+
+def is_healthy(stats: dict) -> bool:
+    if stats["crashed"] or stats["api_errors"] or stats["match_errors"]:
+        return False
+    if stats["matches_without_rows"]:
+        return False
+    # Zero events is a quiet day. Events with nothing saved is not.
+    if stats["events_found"] > 0 and stats["rows_saved"] == 0:
+        return False
+    return True

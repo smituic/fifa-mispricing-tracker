@@ -7,6 +7,8 @@ cd "$(dirname "$0")/.."
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/fifa-tracker}"
 LAST_COUNT_FILE="$BACKUP_DIR/last_row_count"
 
+source "${ENV_FILE:-/etc/fifa-backup.env}"
+
 mkdir -p "$BACKUP_DIR"
 
 ROWS=$(docker compose exec -T api python - < scripts/backup_db.py)
@@ -26,6 +28,8 @@ docker compose exec -T api cat /tmp/backup.db | gzip > "$FILE"
 gzip -t "$FILE"
 docker compose exec -T api rm /tmp/backup.db
 
+curl -sS --fail --retry 3 --max-time 300 -o /dev/null -T "$FILE" "${UPLOAD_URL}$(basename "$FILE")"
+
 echo "$ROWS" > "$LAST_COUNT_FILE"
-echo "Backup OK: $FILE"
-ls -lh "$FILE"
+echo "Uploaded: $(basename "$FILE") ($(du -h "$FILE" | cut -f1))"
+rm "$FILE"

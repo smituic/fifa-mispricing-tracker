@@ -478,3 +478,13 @@ def get_match_history_for_all(hours: int, sport: str | None = None):
         })
 
     return results
+
+def get_last_saved_at(sport: str) -> str | None:
+    """Newest snapshot time for a sport. Read from disk, so it survives restarts."""
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute(
+        "SELECT MAX(timestamp) FROM snapshots WHERE sport = ?", (sport,)
+    ).fetchone()
+    conn.close()
+    # Stored as UTC without a zone, so mark it
+    return f"{row[0]}Z" if row[0] else None

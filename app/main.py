@@ -3,7 +3,9 @@ import os
 from fastapi import FastAPI
 import asyncio
 from fastapi.middleware.cors import CORSMiddleware
-from app.services.snapshot_service import init_db, start_snapshot_loop
+from app.services.snapshot_service import init_db, start_snapshot_loop, get_last_saved_at
+from app.services.cycle_stats import latest_cycles, is_healthy
+from app.core.config import SPORTS_CONFIG
 from app.api.routes.kalshi import router as kalshi_router
 import os
 
@@ -40,6 +42,21 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+@app.get("/status")
+def status():
+    """Public: numbers and times only, never error text."""
+    sports = {}
+    for sport, cfg in SPORTS_CONFIG.items():
+        if cfg.get("status") != "live":
+            continue
+        stats = latest_cycles.get(sport)
+        sports[sport] = {
+            "healthy": is_healthy(stats) if stats else None,
+            "last_saved_at": get_last_saved_at(sport),
+            "last_cycle": stats,
+        }
+    return {"sports": sports}
 
 @app.on_event("startup")
 async def startup_event():

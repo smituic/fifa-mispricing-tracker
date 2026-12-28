@@ -17,7 +17,7 @@ def pings_sent(monkeypatch):
 
     async def fake_get(self, url):
         sent.append(url)
-        return httpx.Response(200, request=httpx.Request("GET", url))
+        return httpx.Response(200, text="OK", request=httpx.Request("GET", url))
 
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     return sent
@@ -35,10 +35,26 @@ def test_ping_url_matches_the_result(monkeypatch, pings_sent, healthy, expected)
     assert pings_sent == [expected]
 
 
-def test_no_url_means_no_ping(pings_sent):
+def test_no_url_means_no_ping(pings_sent, capsys):
     asyncio.run(healthcheck.ping_healthcheck(True))
 
     assert pings_sent == []
+    assert "not set" in capsys.readouterr().out
+
+
+def test_unknown_check_is_logged(monkeypatch, capsys):
+    async def fake_get(self, url):
+        request = httpx.Request("GET", url)
+        return httpx.Response(200, text="OK (not found)", request=request)
+
+    monkeypatch.setattr(settings, "HEALTHCHECK_PING_URL", FAKE_URL)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    asyncio.run(healthcheck.ping_healthcheck(True))
+
+    output = capsys.readouterr().out
+    assert "not accepted" in output
+    assert "test-uuid" not in output
 
 
 def test_failed_ping_does_not_raise_or_log_the_url(monkeypatch, capsys):

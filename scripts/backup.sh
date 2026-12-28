@@ -9,6 +9,17 @@ LAST_COUNT_FILE="$BACKUP_DIR/last_row_count"
 
 source "${ENV_FILE:-/etc/fifa-backup.env}"
 
+ping_healthcheck() {
+  curl -sS --fail --retry 3 --max-time 10 -o /dev/null "$1"
+}
+
+report_failure() {
+  if [ "$?" -ne 0 ]; then
+    ping_healthcheck "$PING_URL/fail" || true
+  fi
+}
+trap report_failure EXIT
+
 mkdir -p "$BACKUP_DIR"
 
 ROWS=$(docker compose exec -T api python - < scripts/backup_db.py)
@@ -33,3 +44,5 @@ curl -sS --fail --retry 3 --max-time 300 -o /dev/null -T "$FILE" "${UPLOAD_URL}$
 echo "$ROWS" > "$LAST_COUNT_FILE"
 echo "Uploaded: $(basename "$FILE") ($(du -h "$FILE" | cut -f1))"
 rm "$FILE"
+
+ping_healthcheck "$PING_URL"
